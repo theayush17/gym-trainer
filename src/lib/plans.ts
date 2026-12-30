@@ -40,7 +40,7 @@ export const PLANS: Plan[] = [
     name: "Premium Plan",
     price: "₹500",
     numericPrice: 500,
-    description: "The most complete fake test subscription for advanced training support.",
+    description: "Complete membership tier for advanced training support and full access.",
     level: 3,
     label: "C",
     benefits: ["Advanced workout split", "Premium diet recommendations", "Priority fitness guidance"],

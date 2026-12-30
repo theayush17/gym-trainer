@@ -136,7 +136,7 @@ function PlansPageContent() {
         amount: orderData.amount,
         currency: orderData.currency,
         name: "Gym Trainer",
-        description: autoPayEnabled ? `${plan.name} (30-Day AutoPay)` : `${plan.name} Subscription`,
+        description: autoPayEnabled ? `${plan.name} (Monthly AutoPay)` : `${plan.name} Subscription`,
         ...(autoPayEnabled
           ? { subscription_id: orderData.subscription_id, recurring: true }
           : { order_id: orderData.order_id }),
@@ -267,7 +267,7 @@ function PlansPageContent() {
 
         <div className="panel-surface mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-4 !py-4">
           <div>
-            <p className="text-sm font-bold">AutoPay (Auto-Renew every 30 days)</p>
+            <p className="text-sm font-bold">AutoPay (Auto-Renew every month)</p>
             <p className="text-muted text-xs">
               Authorize Razorpay UPI AutoPay or Card mandate so your plan renews automatically.
             </p>
@@ -358,7 +358,10 @@ function PlansPageContent() {
                         </span>
                       )}
                     </div>
-                    <p className="heading-primary text-3xl font-extrabold">{plan.price}</p>
+                    <p className="heading-primary text-3xl font-extrabold">
+                      {plan.price}{" "}
+                      <span className="text-muted text-sm font-medium">/ month</span>
+                    </p>
                     <p className="text-muted text-sm leading-6">{plan.description}</p>
                   </div>
 

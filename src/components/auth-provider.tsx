@@ -15,7 +15,8 @@ type AuthContextValue = {
   profileLoading: boolean;
   loading: boolean;
   subscriptionState: SubscriptionState;
-  refreshProfile: () => Promise<UserProfile | null>;
+  refreshProfile: (silent?: boolean) => Promise<UserProfile | null>;
+  patchProfileLocal: (updater: (prev: UserProfile | null) => UserProfile | null) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -46,8 +47,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  const loadProfile = useCallback(async (uid: string, forceRefresh = false) => {
-    setProfileLoading(true);
+  const loadProfile = useCallback(async (uid: string, forceRefresh = false, silent = false) => {
+    if (!silent) {
+      setProfileLoading(true);
+    }
 
     try {
       const docRef = doc(db, "users", uid);
@@ -56,33 +59,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         : await withTimeout(getDoc(docRef), PROFILE_LOAD_TIMEOUT_MS, "Profile load");
 
       if (!snapshot.exists()) {
-        setProfile(null);
+        if (!silent) setProfile(null);
         return null;
       }
 
       const data = snapshot.data() as UserProfile;
       setProfile(data);
-      console.log(`Loaded Firestore profile for UID: ${uid} (Forced: ${forceRefresh})`);
       return data;
     } catch (error) {
       console.error("Profile load error:", error);
-      setProfile(null);
+      if (!silent) setProfile(null);
       return null;
     } finally {
-      setProfileLoading(false);
+      if (!silent) {
+        setProfileLoading(false);
+      }
     }
   }, []);
 
-  const refreshProfile = useCallback(async () => {
-    if (!auth.currentUser?.uid) {
-      setProfile(null);
-      setProfileLoading(false);
-      return null;
-    }
+  const refreshProfile = useCallback(
+    async (silent = false) => {
+      if (!auth.currentUser?.uid) {
+        setProfile(null);
+        setProfileLoading(false);
+        return null;
+      }
 
-    setProfileLoading(true);
-    return await loadProfile(auth.currentUser.uid, true);
-  }, [loadProfile]);
+      return await loadProfile(auth.currentUser.uid, true, silent);
+    },
+    [loadProfile]
+  );
+
+  const patchProfileLocal = useCallback(
+    (updater: (prev: UserProfile | null) => UserProfile | null) => {
+      setProfile((prev) => updater(prev));
+    },
+    []
+  );
 
   useEffect(() => {
     let active = true;
@@ -148,9 +161,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profileLoading,
       loading: authLoading || profileLoading,
       subscriptionState: getSubscriptionState(profile?.subscription),
-      refreshProfile
+      refreshProfile,
+      patchProfileLocal
     }),
-    [authLoading, profile, profileLoading, refreshProfile, user]
+    [authLoading, patchProfileLocal, profile, profileLoading, refreshProfile, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

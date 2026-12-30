@@ -209,10 +209,13 @@ export function getMuscleGroupLabel(mg?: MuscleGroup): string {
   return "Other";
 }
 
+export const DEFAULT_WATER_TIMES = ["08:00", "11:00", "14:00", "17:00", "20:00"];
+
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   workoutReminder: true,
   workoutTime: "07:00",
   mealHydrationReminder: true,
+  waterReminderTimes: DEFAULT_WATER_TIMES,
   expiryAlert: true,
 };
 
@@ -233,6 +236,8 @@ export function createEmptyDailyLog(dateKey = getLocalDateKey()): DailyLog {
   return {
     date: dateKey,
     waterGlasses: 0,
+    waterGoal: 8,
+    waterIntakeTimes: [],
     stepsCount: 0,
     sleepHours: 0,
     completedContentIds: [],
@@ -253,6 +258,8 @@ export function getTodayDailyLog(
   return {
     ...createEmptyDailyLog(dateKey),
     ...existing,
+    waterGoal: existing.waterGoal || 8,
+    waterIntakeTimes: existing.waterIntakeTimes ?? [],
     completedContentIds: existing.completedContentIds ?? [],
     eatenMeals: existing.eatenMeals ?? [],
   };

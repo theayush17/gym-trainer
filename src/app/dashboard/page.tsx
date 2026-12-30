@@ -32,14 +32,20 @@ import {
 import { getBmiCategory } from "@/lib/bmi";
 import {
   computeMacroTargets,
+  computeNextStreak,
+  DEFAULT_NOTIFICATION_PREFS,
+  DEFAULT_WATER_TIMES,
+  evaluateWorkoutAndPrs,
+  getLocalDateKey,
   getTodayDailyLog,
   saveDailyLogPatch,
+  saveNotificationPrefs,
   saveWorkoutSessionLog,
   toggleContentCompletion,
   updateNutritionPreferences,
 } from "@/lib/fitness";
 import { AppShell } from "@/components/app-shell";
-import { notifyError, notifyWarning } from "@/lib/toast";
+import { notifyError, notifySuccess, notifyWarning } from "@/lib/toast";
 import { ContentModal } from "@/components/content-modal";
 
 type SectionFilter = "all" | ContentType;
@@ -61,7 +67,7 @@ export default function DashboardPage() {
 
 function DashboardPageContent() {
   const router = useRouter();
-  const { profile, loading, canRender, refreshProfile, subscriptionState } =
+  const { profile, loading, canRender, refreshProfile, patchProfileLocal, subscriptionState } =
     useRouteProtection("dashboard");
   const [contentItems, setContentItems] = useState<ContentItem[]>([]);
   const [allVisibleItems, setAllVisibleItems] = useState<ContentItem[]>([]);
@@ -70,10 +76,13 @@ function DashboardPageContent() {
   const [sectionFilter, setSectionFilter] = useState<SectionFilter>("all");
   const [hubOpen, setHubOpen] = useState(false);
   const [activeModalItem, setActiveModalItem] = useState<ContentItem | null>(null);
-  const [habitModal, setHabitModal] = useState<"steps" | "sleep" | null>(null);
+  const [habitModal, setHabitModal] = useState<"water" | "steps" | "sleep" | null>(null);
   const [stepsInput, setStepsInput] = useState("");
   const [bedtimeInput, setBedtimeInput] = useState("23:00");
   const [wakeInput, setWakeInput] = useState("06:30");
+  const [waterReminderEnabled, setWaterReminderEnabled] = useState(true);
+  const [waterTimes, setWaterTimes] = useState<string[]>(DEFAULT_WATER_TIMES);
+  const [newWaterTime, setNewWaterTime] = useState("09:30");
 
   const activeSubscription = getEffectiveSubscription(profile?.subscription);
   const activePlan = getPlanById(activeSubscription?.planId);
@@ -209,14 +218,79 @@ function DashboardPageContent() {
 
   const handleUpdateDailyLog = async (patch: Partial<DailyLog>) => {
     if (!profile?.uid) return;
-    await saveDailyLogPatch(profile.uid, profile, patch);
-    await refreshProfile();
+    const todayKey = getLocalDateKey();
+    const snapshotProfile = profile;
+
+    patchProfileLocal((prev) => {
+      if (!prev) return prev;
+      const curDayLog = getTodayDailyLog(prev, todayKey);
+      const nextDayLog: DailyLog = {
+        ...curDayLog,
+        ...patch,
+        date: todayKey,
+        updatedAt: new Date().toISOString(),
+      };
+      const hasActivity =
+        nextDayLog.waterGlasses > 0 ||
+        nextDayLog.stepsCount > 0 ||
+        nextDayLog.sleepHours > 0 ||
+        nextDayLog.completedContentIds.length > 0 ||
+        nextDayLog.eatenMeals.length > 0;
+      const nextStreak = hasActivity
+        ? computeNextStreak(prev.streak, prev.lastActiveDate, todayKey)
+        : prev.streak || 0;
+
+      return {
+        ...prev,
+        streak: nextStreak,
+        lastActiveDate: hasActivity ? todayKey : prev.lastActiveDate,
+        dailyLogs: {
+          ...(prev.dailyLogs || {}),
+          [todayKey]: nextDayLog,
+        },
+      };
+    });
+
+    void saveDailyLogPatch(profile.uid, snapshotProfile, patch).catch(() => {
+      void refreshProfile(true);
+    });
   };
 
   const handleToggleComplete = async (item: ContentItem) => {
     if (!profile?.uid) return;
-    await toggleContentCompletion(profile.uid, profile, item.id);
-    await refreshProfile();
+    const todayKey = getLocalDateKey();
+    const snapshotProfile = profile;
+
+    patchProfileLocal((prev) => {
+      if (!prev) return prev;
+      const curDayLog = getTodayDailyLog(prev, todayKey);
+      const alreadyDone = curDayLog.completedContentIds.includes(item.id);
+      const completedContentIds = alreadyDone
+        ? curDayLog.completedContentIds.filter((id) => id !== item.id)
+        : [...curDayLog.completedContentIds, item.id];
+      const nextStreak =
+        !alreadyDone || completedContentIds.length > 0
+          ? computeNextStreak(prev.streak, prev.lastActiveDate, todayKey)
+          : prev.streak || 0;
+
+      return {
+        ...prev,
+        streak: !alreadyDone ? nextStreak : prev.streak,
+        lastActiveDate: !alreadyDone ? todayKey : prev.lastActiveDate,
+        dailyLogs: {
+          ...(prev.dailyLogs || {}),
+          [todayKey]: {
+            ...curDayLog,
+            completedContentIds,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      };
+    });
+
+    void toggleContentCompletion(profile.uid, snapshotProfile, item.id).catch(() => {
+      void refreshProfile(true);
+    });
   };
 
   const handleSaveWorkoutLog = async (
@@ -230,13 +304,58 @@ function DashboardPageContent() {
         skippedMachineExercises: [],
       };
     }
-    const res = await saveWorkoutSessionLog(profile.uid, profile, {
+    const snapshotProfile = profile;
+    const res = await saveWorkoutSessionLog(profile.uid, snapshotProfile, {
       contentId: item.id,
       title: item.title,
       dayNumber: item.dayNumber,
       exercises,
     });
-    await refreshProfile();
+
+    const todayKey = getLocalDateKey();
+    const nowIso = new Date().toISOString();
+    const { totalVolume, updatedPrs } = evaluateWorkoutAndPrs({
+      exercises,
+      existingPrs: snapshotProfile.personalRecords,
+      nowIso,
+    });
+
+    patchProfileLocal((prev) => {
+      if (!prev) return prev;
+      const curDayLog = getTodayDailyLog(prev, todayKey);
+      const completedContentIds = curDayLog.completedContentIds.includes(item.id)
+        ? curDayLog.completedContentIds
+        : [...curDayLog.completedContentIds, item.id];
+      const nextStreak = computeNextStreak(prev.streak, prev.lastActiveDate, todayKey);
+      return {
+        ...prev,
+        workoutLogs: [
+          {
+            id: `wlog_${Date.now()}`,
+            contentId: item.id,
+            title: item.title,
+            dayNumber: item.dayNumber,
+            date: todayKey,
+            exercises,
+            totalVolume,
+            loggedAt: nowIso,
+          },
+          ...(prev.workoutLogs || []),
+        ].slice(0, 50),
+        personalRecords: updatedPrs,
+        streak: nextStreak,
+        lastActiveDate: todayKey,
+        dailyLogs: {
+          ...(prev.dailyLogs || {}),
+          [todayKey]: {
+            ...curDayLog,
+            completedContentIds,
+            updatedAt: nowIso,
+          },
+        },
+      };
+    });
+
     return res;
   };
 
@@ -257,8 +376,10 @@ function DashboardPageContent() {
     dietPreference?: DietPreference;
   }) => {
     if (!profile?.uid) return;
-    await updateNutritionPreferences(profile.uid, patch);
-    await refreshProfile();
+    patchProfileLocal((prev) => (prev ? { ...prev, ...patch } : prev));
+    void updateNutritionPreferences(profile.uid, patch).catch(() => {
+      void refreshProfile(true);
+    });
   };
 
   if (loading || !canRender) {
@@ -292,34 +413,26 @@ function DashboardPageContent() {
 
         {/* Compact Daily Habit Strip */}
         <section className="panel-surface flex flex-wrap items-center justify-between gap-3 !py-3.5">
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold">💧 Water</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  void handleUpdateDailyLog({
-                    waterGlasses: Math.max(0, todayLog.waterGlasses - 1),
-                  })
-                }
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold dark:border-gray-700 dark:bg-gray-900"
-              >
-                −
-              </button>
-              <span className="text-sm font-bold">{todayLog.waterGlasses}/8</span>
-              <button
-                type="button"
-                onClick={() =>
-                  void handleUpdateDailyLog({
-                    waterGlasses: Math.min(16, todayLog.waterGlasses + 1),
-                  })
-                }
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold dark:border-gray-700 dark:bg-gray-900"
-              >
-                +
-              </button>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const prefs = profile?.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
+              setWaterReminderEnabled(prefs.mealHydrationReminder);
+              setWaterTimes(
+                prefs.waterReminderTimes && prefs.waterReminderTimes.length > 0
+                  ? prefs.waterReminderTimes
+                  : DEFAULT_WATER_TIMES
+              );
+              setHabitModal("water");
+            }}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              todayLog.waterGlasses > 0
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500"
+                : "border-slate-200 text-slate-600 dark:border-gray-800 dark:text-gray-300"
+            }`}
+          >
+            💧 {todayLog.waterGlasses}/{todayLog.waterGoal || 8} Water
+          </button>
 
           <div className="flex items-center gap-2">
             <button
@@ -590,7 +703,184 @@ function DashboardPageContent() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/60" onClick={() => setHabitModal(null)} />
           <div className="relative z-10 w-full max-w-sm rounded-2xl border border-gray-800 bg-gray-900 p-6 space-y-4">
-            {habitModal === "steps" ? (
+            {habitModal === "water" ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold text-white">Water Intake & Schedule</h3>
+                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-400">
+                    {todayLog.waterGlasses}/{todayLog.waterGoal || 8}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-gray-800 bg-gray-950/70 p-4 text-center space-y-3">
+                  <p className="text-3xl font-extrabold text-emerald-400">
+                    {todayLog.waterGlasses} / {todayLog.waterGoal || 8}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    ~{((todayLog.waterGlasses * 250) / 1000).toFixed(2)} L /{" "}
+                    {(((todayLog.waterGoal || 8) * 250) / 1000).toFixed(2)} L
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const times = [...(todayLog.waterIntakeTimes || [])];
+                        if (times.length > 0) times.pop();
+                        void handleUpdateDailyLog({
+                          waterGlasses: Math.max(0, todayLog.waterGlasses - 1),
+                          waterIntakeTimes: times,
+                        });
+                      }}
+                      className="dark-button-secondary flex-1 py-2 text-xs font-bold"
+                    >
+                      − 1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const stamp = `${String(now.getHours()).padStart(2, "0")}:${String(
+                          now.getMinutes()
+                        ).padStart(2, "0")}`;
+                        void handleUpdateDailyLog({
+                          waterGlasses: Math.min(16, todayLog.waterGlasses + 1),
+                          waterIntakeTimes: [...(todayLog.waterIntakeTimes || []), stamp].slice(-16),
+                        });
+                      }}
+                      className="dark-button-primary flex-[1.5] py-2 text-xs font-bold"
+                    >
+                      + 1 Glass
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const stamp = `${String(now.getHours()).padStart(2, "0")}:${String(
+                          now.getMinutes()
+                        ).padStart(2, "0")}`;
+                        void handleUpdateDailyLog({
+                          waterGlasses: Math.min(16, todayLog.waterGlasses + 2),
+                          waterIntakeTimes: [...(todayLog.waterIntakeTimes || []), stamp].slice(-16),
+                        });
+                      }}
+                      className="dark-button-secondary flex-1 py-2 text-xs font-bold"
+                    >
+                      + 2
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-gray-400">Daily Goal</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[6, 8, 10, 12].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => void handleUpdateDailyLog({ waterGoal: g })}
+                        className={`rounded-lg py-1.5 text-xs font-bold ${
+                          (todayLog.waterGoal || 8) === g
+                            ? "bg-rose-600 text-white"
+                            : "bg-gray-800 text-gray-300"
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {(todayLog.waterIntakeTimes || []).length > 0 ? (
+                  <div>
+                    <p className="mb-1.5 text-xs font-semibold text-gray-400">Logged Today</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(todayLog.waterIntakeTimes || []).map((t, i) => (
+                        <span
+                          key={`${t}_${i}`}
+                          className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-400"
+                        >
+                          💧 {t}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="space-y-2 border-t border-gray-800 pt-3">
+                  <label className="flex items-center justify-between text-xs font-semibold text-gray-300">
+                    <span>Reminder Times</span>
+                    <input
+                      type="checkbox"
+                      checked={waterReminderEnabled}
+                      onChange={(e) => setWaterReminderEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-rose-600"
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {waterTimes.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() =>
+                          setWaterTimes((prev) => prev.filter((item) => item !== t))
+                        }
+                        className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300"
+                      >
+                        {t} ×
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="time"
+                      value={newWaterTime}
+                      onChange={(e) => setNewWaterTime(e.target.value)}
+                      className="dark-input flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (newWaterTime && !waterTimes.includes(newWaterTime)) {
+                          setWaterTimes((prev) => [...prev, newWaterTime].sort());
+                        }
+                      }}
+                      className="dark-button-secondary px-3 py-2 text-xs font-semibold"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHabitModal(null)}
+                    className="dark-button-secondary flex-1 py-2 text-xs font-semibold"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!profile?.uid) return;
+                      const base = profile.notificationPrefs || DEFAULT_NOTIFICATION_PREFS;
+                      void saveNotificationPrefs(profile.uid, {
+                        ...base,
+                        mealHydrationReminder: waterReminderEnabled,
+                        waterReminderTimes: waterTimes,
+                      }).then(async () => {
+                        await refreshProfile();
+                        notifySuccess("Water schedule saved!");
+                        setHabitModal(null);
+                      });
+                    }}
+                    className="dark-button-primary flex-1 py-2 text-xs font-semibold"
+                  >
+                    Save Schedule
+                  </button>
+                </div>
+              </>
+            ) : habitModal === "steps" ? (
               <>
                 <h3 className="text-lg font-bold text-white">Log Today&apos;s Steps</h3>
                 <p className="text-xs text-gray-400">
