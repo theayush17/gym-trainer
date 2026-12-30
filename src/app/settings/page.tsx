@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, Suspense, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
 import { EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, updatePassword } from "firebase/auth";
 import { AppShell } from "@/components/app-shell";
 import { useRouteProtection } from "@/hooks/use-route-protection";
 import { auth } from "@/lib/firebase";
+import type { NotificationPrefs } from "@/lib/auth";
+import { DEFAULT_NOTIFICATION_PREFS, saveNotificationPrefs } from "@/lib/fitness";
 import { dismissToast, notifyError, notifyLoading, notifySuccess, notifyWarning } from "@/lib/toast";
 
 export default function SettingsPage() {
@@ -17,12 +19,34 @@ export default function SettingsPage() {
 }
 
 function SettingsPageContent() {
-  const { user, loading, canRender } = useRouteProtection("authenticated");
+  const { user, profile, loading, canRender, refreshProfile } = useRouteProtection("authenticated");
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
+  const [savingNotif, setSavingNotif] = useState(false);
+
+  useEffect(() => {
+    if (profile?.notificationPrefs) {
+      setNotifPrefs(profile.notificationPrefs);
+    }
+  }, [profile?.notificationPrefs]);
+
+  const handleSaveNotifications = async () => {
+    if (!user?.uid) return;
+    setSavingNotif(true);
+    try {
+      await saveNotificationPrefs(user.uid, notifPrefs);
+      await refreshProfile();
+      notifySuccess("Notification preferences saved");
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Failed to save preferences");
+    } finally {
+      setSavingNotif(false);
+    }
+  };
 
   const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -85,6 +109,89 @@ function SettingsPageContent() {
   return (
     <AppShell title="Settings">
       <div className="grid gap-6 xl:grid-cols-2">
+        <section className="panel-surface xl:col-span-2 space-y-4">
+          <div>
+            <h2 className="heading-primary text-2xl font-bold">Push & Reminder Notifications</h2>
+            <p className="text-muted mt-1 text-sm">
+              Keep your daily workout, hydration, and membership reminders simple and tailored.
+            </p>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <label className="dark-card flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer">
+              <div>
+                <p className="text-sm font-semibold">Daily Workout Reminder</p>
+                <p className="text-muted text-xs">At {notifPrefs.workoutTime}</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={notifPrefs.workoutReminder}
+                onChange={(e) =>
+                  setNotifPrefs((p) => ({ ...p, workoutReminder: e.target.checked }))
+                }
+                className="h-4 w-4 accent-rose-600"
+              />
+            </label>
+
+            <label className="dark-card flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer">
+              <div>
+                <p className="text-sm font-semibold">Meal & Hydration Nudges</p>
+                <p className="text-muted text-xs">Water & meal reminders</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={notifPrefs.mealHydrationReminder}
+                onChange={(e) =>
+                  setNotifPrefs((p) => ({ ...p, mealHydrationReminder: e.target.checked }))
+                }
+                className="h-4 w-4 accent-rose-600"
+              />
+            </label>
+
+            <label className="dark-card flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer">
+              <div>
+                <p className="text-sm font-semibold">Membership Expiry Alerts</p>
+                <p className="text-muted text-xs">Notify before plan ends</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={notifPrefs.expiryAlert}
+                onChange={(e) =>
+                  setNotifPrefs((p) => ({ ...p, expiryAlert: e.target.checked }))
+                }
+                className="h-4 w-4 accent-rose-600"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {notifPrefs.workoutReminder ? (
+              <select
+                value={notifPrefs.workoutTime}
+                onChange={(e) =>
+                  setNotifPrefs((p) => ({ ...p, workoutTime: e.target.value }))
+                }
+                className="dark-input w-40"
+              >
+                {["06:30", "07:00", "18:00", "19:30"].map((slot) => (
+                  <option key={slot} value={slot}>
+                    {slot}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+
+            <button
+              type="button"
+              disabled={savingNotif}
+              onClick={() => void handleSaveNotifications()}
+              className="dark-button-primary px-5 py-2.5 text-sm font-semibold"
+            >
+              {savingNotif ? "Saving..." : "Save Notification Preferences"}
+            </button>
+          </div>
+        </section>
+
         <section className="panel-surface">
           <h2 className="heading-primary text-2xl font-bold">Forgot Password</h2>
           <p className="text-muted mt-2 text-sm">Send a reset link to {user?.email || "your email"}.</p>

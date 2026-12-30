@@ -7,6 +7,8 @@ export type AdminContentFormValues = {
   title: string;
   description: string;
   content: string;
+  videoUrl: string;
+  formCues: string;
   type: ContentType;
   planLevel: string;
   dayNumber: string;
@@ -61,6 +63,29 @@ export function AdminContentForm({
           className="dark-input min-h-48 w-full text-sm"
           placeholder="Full workout routine, meal recipe, or detailed fitness tip."
         />
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <div>
+          <label className="form-label">Demo Video URL (Optional)</label>
+          <input
+            type="url"
+            value={values.videoUrl}
+            onChange={(event) => onChange({ ...values, videoUrl: event.target.value })}
+            className="dark-input w-full"
+            placeholder="https://youtube.com/... or MP4 link"
+          />
+        </div>
+        <div>
+          <label className="form-label">Form Cues (Optional)</label>
+          <input
+            type="text"
+            value={values.formCues}
+            onChange={(event) => onChange({ ...values, formCues: event.target.value })}
+            className="dark-input w-full"
+            placeholder="Keep spine neutral, 2s eccentric"
+          />
+        </div>
       </div>
 
       <div className="grid gap-5 md:grid-cols-2">

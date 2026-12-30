@@ -66,5 +66,11 @@ service cloud.firestore {
       // Allow any signed-in user to manage their own OTPs
       allow read, write: if signedIn();
     }
+
+    // Gym Leaderboard Collection
+    match /leaderboard/{userId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && (request.auth.uid == userId || isAdmin());
+    }
   }
 }

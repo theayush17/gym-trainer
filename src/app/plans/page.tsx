@@ -26,6 +26,8 @@ function PlansPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [loadingPlanId, setLoadingPlanId] = useState("");
+  const [autoPayEnabled, setAutoPayEnabled] = useState(true);
+  const [cancellingAutopay, setCancellingAutopay] = useState(false);
   const { user, profile, loading, canRender, refreshProfile, subscriptionState } = useRouteProtection("plans");
 
   const isExpiredFlow = searchParams.get("reason") === "expired" || subscriptionState === "expired";
@@ -110,8 +112,8 @@ function PlansPageContent() {
         }
       }
 
-      console.log(`[PaymentFlow] [${requestId}] Creating backend order...`);
-      const orderRes = await fetch("/api/create-order", {
+      const endpoint = autoPayEnabled ? "/api/create-subscription" : "/api/create-order";
+      const orderRes = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -124,10 +126,9 @@ function PlansPageContent() {
       const orderData = await orderRes.json();
       if (!orderRes.ok) {
         console.error(`[PaymentFlow] [${requestId}] Order creation failed:`, orderData);
-        throw new Error(orderData.error || "Failed to create order. Please try again.");
+        throw new Error(orderData.error || "Failed to initialize Razorpay payment.");
       }
 
-      console.log(`[PaymentFlow] [${requestId}] Order created: ${orderData.order_id}. Opening Razorpay...`);
       dismissToast(loadingToast);
 
       const options = {
@@ -135,22 +136,33 @@ function PlansPageContent() {
         amount: orderData.amount,
         currency: orderData.currency,
         name: "Gym Trainer",
-        description: `${plan.name} Subscription`,
-        order_id: orderData.order_id,
+        description: autoPayEnabled ? `${plan.name} (30-Day AutoPay)` : `${plan.name} Subscription`,
+        ...(autoPayEnabled
+          ? { subscription_id: orderData.subscription_id, recurring: true }
+          : { order_id: orderData.order_id }),
         handler: async (response: any) => {
           const verifyToast = notifyLoading("Verifying payment...");
-          console.log(`[PaymentFlow] [${requestId}] Payment successful, ID: ${response.razorpay_payment_id}. Verifying...`);
 
           try {
-            const verifyPayload = {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              userId: user.uid,
-              planId: plan.id
-            };
+            const verifyEndpoint = autoPayEnabled ? "/api/verify-subscription" : "/api/verify-payment";
+            const verifyPayload = autoPayEnabled
+              ? {
+                  razorpay_subscription_id:
+                    response.razorpay_subscription_id || orderData.subscription_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                  userId: user.uid,
+                  planId: plan.id
+                }
+              : {
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                  userId: user.uid,
+                  planId: plan.id
+                };
 
-            const verifyRes = await fetch("/api/verify-payment", {
+            const verifyRes = await fetch(verifyEndpoint, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(verifyPayload)
@@ -165,7 +177,7 @@ function PlansPageContent() {
 
             console.log(`[PaymentFlow] [${requestId}] Verification SUCCESS. refreshing...`);
             dismissToast(verifyToast);
-            notifySuccess("Plan activated successfully.");
+            notifySuccess(autoPayEnabled ? "AutoPay plan activated!" : "Plan activated successfully.");
             
             await refreshProfile();
             window.location.href = "/dashboard";
@@ -214,6 +226,31 @@ function PlansPageContent() {
     }
   };
 
+  const handleCancelAutopay = async () => {
+    if (!user?.uid || !profile?.subscription?.razorpaySubscriptionId) return;
+    setCancellingAutopay(true);
+    try {
+      const res = await fetch("/api/cancel-autopay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.uid,
+          subscriptionId: profile.subscription.razorpaySubscriptionId
+        })
+      });
+      const data = (await res.json()) as { success?: boolean; error?: string };
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not cancel AutoPay");
+      }
+      await refreshProfile();
+      notifySuccess("AutoPay cancelled. Your current cycle remains active until expiry.");
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Could not cancel AutoPay");
+    } finally {
+      setCancellingAutopay(false);
+    }
+  };
+
   if (loading || !canRender) {
     return <PageLoader label="Checking your subscription access..." />;
   }
@@ -227,6 +264,42 @@ function PlansPageContent() {
             Pick the membership level that fits your training intensity. Upgrades are immediate, downgrades are scheduled for next cycle.
           </p>
         </div>
+
+        <div className="panel-surface mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-4 !py-4">
+          <div>
+            <p className="text-sm font-bold">AutoPay (Auto-Renew every 30 days)</p>
+            <p className="text-muted text-xs">
+              Authorize Razorpay UPI AutoPay or Card mandate so your plan renews automatically.
+            </p>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={autoPayEnabled}
+              onChange={(e) => setAutoPayEnabled(e.target.checked)}
+              className="h-4 w-4 accent-rose-600"
+            />
+            {autoPayEnabled ? "AutoPay On" : "One-Time Pay"}
+          </label>
+        </div>
+
+        {subscriptionState === "active" &&
+        profile?.subscription?.autoPay &&
+        profile?.subscription?.razorpaySubscriptionId ? (
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3 text-sm">
+            <span className="font-medium text-emerald-500">
+              AutoPay is active on your current membership.
+            </span>
+            <button
+              type="button"
+              disabled={cancellingAutopay}
+              onClick={() => void handleCancelAutopay()}
+              className="rounded-lg border border-rose-500/40 px-3 py-1.5 text-xs font-bold text-rose-500 hover:bg-rose-500/10"
+            >
+              {cancellingAutopay ? "Cancelling..." : "Cancel AutoPay"}
+            </button>
+          </div>
+        ) : null}
 
         {isExpiredFlow ? (
           <div className="mx-auto max-w-2xl rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-center text-sm text-amber-800">

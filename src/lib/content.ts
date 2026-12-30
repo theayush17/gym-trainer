@@ -7,6 +7,8 @@ export type ContentItem = {
   title: string;
   description: string;
   content?: string;
+  videoUrl?: string;
+  formCues?: string;
   type: ContentType;
   planLevel: number;
   dayNumber: number;

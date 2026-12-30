@@ -2,7 +2,7 @@
 
 import { useEffect, type ComponentType } from "react";
 import Link from "next/link";
-import { CreditCard, FolderKanban, Home, LogOut, PlusSquare, Settings, User, Users, Dumbbell, History, X } from "lucide-react";
+import { CreditCard, FolderKanban, Home, LogOut, PlusSquare, Settings, User, Users, Dumbbell, History, TrendingUp, Trophy, X } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 type SidebarItem = {
@@ -56,6 +56,8 @@ export function AppSidebar({
       ]
     : [
         { href: "/dashboard", path: "/dashboard", label: "Dashboard", icon: Home },
+        { href: "/progress", path: "/progress", label: "Progress Hub", icon: TrendingUp },
+        { href: "/leaderboard", path: "/leaderboard", label: "Leaderboard", icon: Trophy },
         { href: "/plans?upgrade=1", path: "/plans", label: "Plans", icon: CreditCard },
         { href: "/history", path: "/history", label: "History & Transactions", icon: History }
       ];

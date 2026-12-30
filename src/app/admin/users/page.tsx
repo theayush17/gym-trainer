@@ -6,6 +6,7 @@ import { db } from "@/lib/firebase";
 import { useAdminProtection } from "@/hooks/use-admin-protection";
 import type { UserProfile } from "@/lib/auth";
 import { getSubscriptionState } from "@/lib/auth";
+import { getDaysSinceActive } from "@/lib/fitness";
 import { getPlanById, getPlanLabelFromLevel, getPlanLevelFromPlanId } from "@/lib/plans";
 import { AppShell } from "@/components/app-shell";
 import { dismissToast, notifyError, notifyLoading, notifySuccess } from "@/lib/toast";
@@ -46,6 +47,14 @@ export default function AdminUsersPage() {
   const nonSubscribedUsers = useMemo(
     () => users.filter((user) => getSubscriptionState(user.subscription) !== "active" && user.role !== "admin"),
     [users]
+  );
+  const atRiskSubscribers = useMemo(
+    () =>
+      subscribedUsers.filter((user) => {
+        const days = getDaysSinceActive(user.lastActiveDate);
+        return days !== null && days >= 3;
+      }),
+    [subscribedUsers]
   );
 
   const handleSendReminders = async () => {
@@ -120,6 +129,13 @@ export default function AdminUsersPage() {
           <UserSection title="Subscribed Users" users={subscribedUsers} loading={loading} subscribed />
           <UserSection title="Non-Subscribed Users" users={nonSubscribedUsers} loading={loading} subscribed={false} />
         </section>
+
+        {atRiskSubscribers.length > 0 ? (
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-4 text-sm text-amber-500">
+            <span className="font-bold">Trainer Churn Alert:</span> {atRiskSubscribers.length} active subscriber
+            {atRiskSubscribers.length > 1 ? "s have" : " has"} not logged activity in 3+ days.
+          </div>
+        ) : null}
       </div>
     </AppShell>
   );
@@ -155,6 +171,12 @@ function UserSection({
           users.map((user) => {
             const planLevel = user.subscription?.planLevel || getPlanLevelFromPlanId(user.subscription?.planId);
             const plan = getPlanById(user.subscription?.planId);
+            const inactiveDays = getDaysSinceActive(user.lastActiveDate);
+            const isChurnRisk = subscribed && inactiveDays !== null && inactiveDays >= 3;
+            const topPrs = Object.values(user.personalRecords || {})
+              .sort((a, b) => b.estimated1RM - a.estimated1RM)
+              .slice(0, 3);
+            const latestCheckIn = user.weeklyCheckIns?.[0];
 
             return (
               <article key={user.uid || user.email} className="dark-card rounded-3xl p-5">
@@ -163,21 +185,38 @@ function UserSection({
                     <h3 className="heading-primary text-lg font-bold">{user.name || "Unnamed User"}</h3>
                     <p className="text-muted text-sm">{user.email}</p>
                   </div>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                      subscribed ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
-                    }`}
-                  >
-                    {subscribed ? "Subscribed" : "No active plan"}
-                  </span>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        subscribed ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
+                      }`}
+                    >
+                      {subscribed ? "Subscribed" : "No active plan"}
+                    </span>
+                    {isChurnRisk ? (
+                      <span className="rounded-full bg-amber-500/20 px-3 py-0.5 text-xs font-bold text-amber-500">
+                        {inactiveDays}d inactive
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="text-muted mt-4 grid gap-2 text-sm">
-                  <p>Weight: {user.weight || "-"} kg</p>
-                  <p>Height: {user.height || "-"} cm</p>
+                  <p>Weight: {user.weight || "-"} kg • Height: {user.height || "-"} cm • 🔥 {user.streak || 0}d streak</p>
                   <p>BMI: {user.bmi || "-"} ({user.bmiCategory || "-"})</p>
                   <p>Plan: {plan?.name || getPlanLabelFromLevel(planLevel)}</p>
                   <p>Expiry: {user.subscription?.expiry ? new Date(user.subscription.expiry).toLocaleDateString() : "Not subscribed"}</p>
+                  {topPrs.length > 0 ? (
+                    <p className="text-emerald-500">
+                      Top PRs: {topPrs.map((p) => `${p.exerciseName} (${p.maxWeight}kg×${p.maxReps})`).join(" • ")}
+                    </p>
+                  ) : null}
+                  {latestCheckIn ? (
+                    <p className="text-sky-500">
+                      Check-in ({latestCheckIn.date}): Energy {latestCheckIn.energy}/5 • Sleep {latestCheckIn.sleepHours}h • Diet {latestCheckIn.dietAdherence}%
+                      {latestCheckIn.notes ? ` — "${latestCheckIn.notes}"` : ""}
+                    </p>
+                  ) : null}
                 </div>
               </article>
             );

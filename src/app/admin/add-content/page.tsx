@@ -13,6 +13,8 @@ const initialForm: AdminContentFormValues = {
   title: "",
   description: "",
   content: "",
+  videoUrl: "",
+  formCues: "",
   type: "workout",
   planLevel: "1",
   dayNumber: "1",
@@ -35,6 +37,9 @@ export default function AddContentPage() {
       await addDoc(collection(db, "content"), {
         title: form.title,
         description: form.description,
+        content: form.content,
+        videoUrl: form.videoUrl,
+        formCues: form.formCues,
         type: form.type,
         planLevel: Number(form.planLevel),
         dayNumber: Number(form.dayNumber),

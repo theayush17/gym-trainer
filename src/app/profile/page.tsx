@@ -7,6 +7,7 @@ import { ProfileFieldCard } from "@/components/profile-field-card";
 import { useRouteProtection } from "@/hooks/use-route-protection";
 import { db } from "@/lib/firebase";
 import { calculateBmi, getBmiCategory } from "@/lib/bmi";
+import { getLocalDateKey } from "@/lib/fitness";
 import { dismissToast, notifyError, notifyLoading, notifySuccess, notifyWarning } from "@/lib/toast";
 
 type EditableField = "phoneNumber" | "weight" | "height";
@@ -64,7 +65,7 @@ function ProfilePageContent() {
       return;
     }
 
-    let updates: Record<string, string | number> = {
+    let updates: Record<string, unknown> = {
       updatedAt: new Date().toISOString()
     };
 
@@ -87,6 +88,16 @@ function ProfilePageContent() {
         bmi: newBmi,
         bmiCategory: getBmiCategory(newBmi)
       };
+
+      if (currentWeight > 0) {
+        const todayKey = getLocalDateKey();
+        const history = [...(profile?.weightHistory || [])].filter(
+          (entry) => entry.date !== todayKey
+        );
+        history.push({ date: todayKey, weight: currentWeight, bmi: newBmi });
+        history.sort((a, b) => a.date.localeCompare(b.date));
+        updates.weightHistory = history.slice(-60);
+      }
     } else {
       updates = {
         ...updates,

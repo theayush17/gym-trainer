@@ -8,6 +8,106 @@ export type UserSubscription = {
   renewalPlanLevel?: number;
   renewalStartDate?: string;
   renewalExpiry?: string;
+  autoPay?: boolean;
+  razorpaySubscriptionId?: string;
+  autopayStatus?: "active" | "cancelled" | "halted";
+};
+
+export type EquipmentType = "barbell" | "dumbbell" | "machine" | "bodyweight";
+export type RawPrEquipment = "barbell" | "dumbbell";
+export type MuscleGroup = "chest" | "back" | "legs" | "shoulders" | "arms";
+
+export type FitnessGoal = "fat_loss" | "muscle_gain" | "maintenance";
+export type DietPreference = "veg" | "non_veg" | "eggetarian";
+
+export type DailyLog = {
+  date: string;
+  waterGlasses: number;
+  stepsCount: number;
+  sleepHours: number;
+  completedContentIds: string[];
+  eatenMeals: string[];
+  extraCalories: number;
+  extraProtein: number;
+  updatedAt?: string;
+};
+
+export type WorkoutSetLog = {
+  weight: number;
+  reps: number;
+};
+
+export type WorkoutExerciseLog = {
+  name: string;
+  target?: string;
+  equipment?: EquipmentType;
+  muscleGroup?: MuscleGroup;
+  sets: WorkoutSetLog[];
+};
+
+export type WorkoutLogEntry = {
+  id: string;
+  contentId: string;
+  title: string;
+  dayNumber: number;
+  date: string;
+  exercises: WorkoutExerciseLog[];
+  totalVolume: number;
+  loggedAt: string;
+};
+
+export type PersonalRecord = {
+  exerciseName: string;
+  equipment?: RawPrEquipment;
+  muscleGroup?: MuscleGroup;
+  maxWeight: number;
+  maxReps: number;
+  estimated1RM: number;
+  achievedAt: string;
+};
+
+export type WeightHistoryEntry = {
+  date: string;
+  weight: number;
+  bmi: number;
+};
+
+export type BodyMeasurementEntry = {
+  id: string;
+  date: string;
+  waist?: number;
+  chest?: number;
+  arms?: number;
+  thighs?: number;
+  bodyFat?: number;
+};
+
+export type WeeklyCheckIn = {
+  id: string;
+  date: string;
+  energy: number;
+  sleepHours: number;
+  soreness: number;
+  dietAdherence: number;
+  notes: string;
+};
+
+export type NotificationPrefs = {
+  workoutReminder: boolean;
+  workoutTime: string;
+  mealHydrationReminder: boolean;
+  expiryAlert: boolean;
+};
+
+export type LeaderboardEntry = {
+  uid: string;
+  name: string;
+  streak: number;
+  monthlyWorkouts: number;
+  monthlyPoints: number;
+  planLevel: number;
+  personalRecords?: Record<string, PersonalRecord>;
+  updatedAt: string;
 };
 
 export type UserProfile = {
@@ -21,6 +121,17 @@ export type UserProfile = {
   bmiCategory?: "underweight" | "normal" | "overweight";
   role?: "admin" | "user";
   subscription?: UserSubscription;
+  fitnessGoal?: FitnessGoal;
+  dietPreference?: DietPreference;
+  streak?: number;
+  lastActiveDate?: string;
+  dailyLogs?: Record<string, DailyLog>;
+  workoutLogs?: WorkoutLogEntry[];
+  personalRecords?: Record<string, PersonalRecord>;
+  weightHistory?: WeightHistoryEntry[];
+  measurements?: BodyMeasurementEntry[];
+  weeklyCheckIns?: WeeklyCheckIn[];
+  notificationPrefs?: NotificationPrefs;
   createdAt?: string;
   updatedAt?: string;
 };
