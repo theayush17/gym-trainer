@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     await transporter.sendMail({
       from: smtpFrom,
       to: email,
-      subject: "Your Verification Code - Gym Trainer",
+      subject: "Your Verification Code - Eco Gym",
       text: `Your verification code is: ${otp}\n\nThis code will expire in 5 minutes.`
     });
 

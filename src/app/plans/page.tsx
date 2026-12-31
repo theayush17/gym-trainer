@@ -135,7 +135,7 @@ function PlansPageContent() {
         key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
         amount: orderData.amount,
         currency: orderData.currency,
-        name: "Gym Trainer",
+        name: "Eco Gym",
         description: autoPayEnabled ? `${plan.name} (Monthly AutoPay)` : `${plan.name} Subscription`,
         ...(autoPayEnabled
           ? { subscription_id: orderData.subscription_id, recurring: true }

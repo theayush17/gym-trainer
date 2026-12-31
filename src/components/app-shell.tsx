@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
 import { Moon, Sun } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { STORAGE_UID_KEY } from "@/lib/plans";
@@ -10,6 +11,7 @@ import { notifyError, notifySuccess } from "@/lib/toast";
 import { useAuthContext } from "@/components/auth-provider";
 import { AppFooter } from "@/components/app-footer";
 import { AppSidebar } from "@/components/app-sidebar";
+import { UserAvatar } from "@/components/user-avatar";
 import { useThemeContext } from "@/components/theme-provider";
 
 type AppShellProps = {
@@ -78,9 +80,18 @@ export function AppShell({ title, children }: AppShellProps) {
                   <span className="block h-0.5 w-5 bg-current rounded-full" />
                 </div>
               </button>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-rose-500">Gym Trainer</p>
-                <h1 className="heading-primary text-xl font-bold leading-none md:text-2xl">{title}</h1>
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/eco-gym-logo.png"
+                  alt="Eco Gym"
+                  className="hidden h-8 w-8 rounded-lg bg-[#09090D] object-contain p-1 sm:block"
+                />
+                <div>
+                  <p className="bg-gradient-to-r from-purple-500 via-rose-400 to-amber-400 bg-clip-text text-[10px] font-extrabold uppercase tracking-[0.22em] text-transparent">
+                    Eco Gym
+                  </p>
+                  <h1 className="heading-primary text-xl font-bold leading-none md:text-2xl">{title}</h1>
+                </div>
               </div>
             </div>
 
@@ -93,9 +104,20 @@ export function AppShell({ title, children }: AppShellProps) {
               >
                 {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
               </button>
-              <div className="text-right">
-                <p className="text-soft text-sm">Welcome, {firstName}</p>
-                <p className="text-faint mt-1 text-xs">{todayLabel}</p>
+              <div className="flex items-center gap-3">
+                <div className="hidden text-right sm:block">
+                  <p className="text-soft text-sm">Welcome, {firstName}</p>
+                  <p className="text-faint mt-1 text-xs">{todayLabel}</p>
+                </div>
+                <Link href="/profile" aria-label="Open profile">
+                  <UserAvatar
+                    name={profile?.name}
+                    email={profile?.email}
+                    photoUrl={profile?.photoUrl}
+                    sizeClass="h-9 w-9"
+                    textClass="text-sm"
+                  />
+                </Link>
               </div>
             </div>
           </div>

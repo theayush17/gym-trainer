@@ -2,7 +2,7 @@
 
 import { useEffect, type ComponentType } from "react";
 import Link from "next/link";
-import { CreditCard, FolderKanban, Home, LogOut, PlusSquare, Settings, User, Users, Dumbbell, History, TrendingUp, Trophy, X } from "lucide-react";
+import { CreditCard, FolderKanban, Home, LogOut, PlusSquare, Settings, User, Users, History, TrendingUp, Trophy, X } from "lucide-react";
 import { SidebarTooltip } from "@/components/sidebar-tooltip";
 
 type SidebarItem = {
@@ -87,12 +87,12 @@ export function AppSidebar({
             <Link
               href={isAdmin ? "/admin" : "/dashboard"}
               onClick={onClose}
-              className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-900 transition-all hover:bg-slate-200 dark:bg-gray-900 dark:text-white dark:hover:bg-gray-800"
+              className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-400/30 bg-[#09090D] p-2 transition-all hover:border-amber-400/60"
             >
-              <Dumbbell className="h-7 w-7" />
+              <img src="/eco-gym-logo.png" alt="Eco Gym" className="h-full w-full object-contain" />
             </Link>
             
-            <span className="flex-1 text-base font-bold uppercase tracking-wider md:hidden truncate">Gym Trainer</span>
+            <span className="flex-1 text-base font-bold uppercase tracking-wider md:hidden truncate">Eco Gym</span>
 
             <button
               type="button"

@@ -3,18 +3,27 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Flame, PlusCircle, Trophy } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { UserAvatar } from "@/components/user-avatar";
 import { useRouteProtection } from "@/hooks/use-route-protection";
-import type { LeaderboardEntry, MuscleGroup, RawPrEquipment } from "@/lib/auth";
+import type {
+  LeaderboardEntry,
+  MuscleGroup,
+  RawPrEquipment,
+} from "@/lib/auth";
 import { getPlanLevelLabel } from "@/lib/content";
 import {
+  classifyExercise,
   fetchLeaderboardEntries,
+  formatPrDisplay,
+  getAvailableEquipmentTypes,
   getEquipmentLabel,
+  getFilteredRawExercises,
   getMonthlyWorkoutsCount,
   getMuscleGroupLabel,
   MUSCLE_GROUPS,
   rankLeaderboardByPr,
-  RAW_PR_PRESET_LIFTS,
   saveRawPersonalRecord,
+  type RawPrExerciseOption,
 } from "@/lib/fitness";
 import { notifyError, notifySuccess } from "@/lib/toast";
 
@@ -33,16 +42,17 @@ function LeaderboardPageContent() {
   const [fetching, setFetching] = useState(true);
 
   const [viewMode, setViewMode] = useState<"pr" | "consistency">("pr");
-  const [muscleFilter, setMuscleFilter] = useState<"all" | MuscleGroup>("all");
-  const [equipmentFilter, setEquipmentFilter] = useState<"all" | RawPrEquipment>("all");
-  const [liftFilter, setLiftFilter] = useState<string>("all");
+  const [muscleFilter, setMuscleFilter] = useState<"all" | MuscleGroup | null>(null);
+  const [equipmentFilter, setEquipmentFilter] = useState<"all" | RawPrEquipment | null>(null);
+  const [liftFilter, setLiftFilter] = useState<string | null>(null);
 
   const [prModalOpen, setPrModalOpen] = useState(false);
-  const [prEquipment, setPrEquipment] = useState<RawPrEquipment>("barbell");
-  const [prMuscle, setPrMuscle] = useState<MuscleGroup>("chest");
-  const [prExerciseName, setPrExerciseName] = useState("Bench Press");
+  const [prCategoryFilter, setPrCategoryFilter] = useState<"all" | MuscleGroup | null>(null);
+  const [prEquipmentFilter, setPrEquipmentFilter] = useState<"all" | RawPrEquipment | null>(null);
+  const [selectedExercise, setSelectedExercise] = useState<RawPrExerciseOption | null>(null);
   const [prWeight, setPrWeight] = useState("");
   const [prReps, setPrReps] = useState("1");
+  const [prDurationSeconds, setPrDurationSeconds] = useState("");
   const [savingPr, setSavingPr] = useState(false);
 
   const loadRows = useCallback(async () => {
@@ -53,52 +63,125 @@ function LeaderboardPageContent() {
     } finally {
       setFetching(false);
     }
-  }, [profile, user?.uid]);
+  }, [profile, user]);
 
   useEffect(() => {
     if (loading || !canRender) return;
     void loadRows();
   }, [canRender, loadRows, loading]);
 
+  const openPrModal = () => {
+    setPrCategoryFilter(null);
+    setPrEquipmentFilter(null);
+    setSelectedExercise(null);
+    setPrWeight("");
+    setPrReps("1");
+    setPrDurationSeconds("");
+    setPrModalOpen(true);
+  };
+
+  const availableEquipmentTypes = useMemo(() => {
+    if (muscleFilter === null) return [] as RawPrEquipment[];
+    return getAvailableEquipmentTypes(muscleFilter);
+  }, [muscleFilter]);
+
   const availableLiftChips = useMemo(() => {
-    const names = new Set<string>(RAW_PR_PRESET_LIFTS);
+    if (muscleFilter === null || equipmentFilter === null) return [] as string[];
+    const names = new Set<string>(
+      getFilteredRawExercises(muscleFilter, equipmentFilter).map((ex) => ex.name)
+    );
     for (const entry of entries) {
       for (const pr of Object.values(entry.personalRecords || {})) {
-        if (pr.exerciseName) names.add(pr.exerciseName);
+        if (!pr.exerciseName) continue;
+        const classified = classifyExercise(
+          pr.exerciseName,
+          pr.equipment,
+          pr.muscleGroup
+        );
+        if (!classified.prEligible) continue;
+        if (muscleFilter !== "all" && classified.muscleGroup !== muscleFilter) continue;
+        if (equipmentFilter !== "all" && classified.equipment !== equipmentFilter) continue;
+        names.add(pr.exerciseName);
       }
     }
-    return ["all", ...Array.from(names).slice(0, 12)];
-  }, [entries]);
+    return ["all", ...Array.from(names)];
+  }, [entries, equipmentFilter, muscleFilter]);
+
+  const handleSelectMuscleFilter = (nextCat: "all" | MuscleGroup) => {
+    setMuscleFilter(nextCat);
+    setEquipmentFilter(null);
+    setLiftFilter(null);
+  };
+
+  const handleSelectEquipmentFilter = (nextEq: "all" | RawPrEquipment) => {
+    setEquipmentFilter(nextEq);
+    setLiftFilter(null);
+  };
+
+  const modalEquipmentTypes = useMemo(() => {
+    if (prCategoryFilter === null) return [] as RawPrEquipment[];
+    return getAvailableEquipmentTypes(prCategoryFilter);
+  }, [prCategoryFilter]);
+
+  const modalExercises = useMemo(() => {
+    if (prCategoryFilter === null || prEquipmentFilter === null) {
+      return [] as RawPrExerciseOption[];
+    }
+    return getFilteredRawExercises(prCategoryFilter, prEquipmentFilter);
+  }, [prCategoryFilter, prEquipmentFilter]);
+
+  const applyModalExercise = (ex: RawPrExerciseOption) => {
+    setSelectedExercise(ex);
+    if (ex.metricType === "reps_only" || ex.metricType === "duration") {
+      setPrWeight("");
+    }
+  };
+
+  const handleSelectModalCategory = (nextCat: "all" | MuscleGroup) => {
+    setPrCategoryFilter(nextCat);
+    setPrEquipmentFilter(null);
+    setSelectedExercise(null);
+  };
+
+  const handleSelectModalEquipment = (nextEq: "all" | RawPrEquipment) => {
+    setPrEquipmentFilter(nextEq);
+    setSelectedExercise(null);
+  };
 
   const prRankings = useMemo(
     () =>
       rankLeaderboardByPr(entries, {
-        muscleFilter,
-        equipmentFilter,
-        liftFilter,
+        muscleFilter: muscleFilter ?? "all",
+        equipmentFilter: equipmentFilter ?? "all",
+        liftFilter: liftFilter ?? "all",
       }),
     [entries, equipmentFilter, liftFilter, muscleFilter]
   );
 
   const handleSaveRawPr = async () => {
-    if (!user?.uid) return;
+    if (!user?.uid || !selectedExercise) return;
     setSavingPr(true);
     try {
       const saved = await saveRawPersonalRecord(user.uid, profile, {
-        exerciseName: prExerciseName,
-        equipment: prEquipment,
-        muscleGroup: prMuscle,
-        weight: Number(prWeight),
-        reps: Number(prReps) || 1,
+        exerciseName: selectedExercise.name,
+        equipment: selectedExercise.equipment,
+        muscleGroup: selectedExercise.muscleGroup,
+        metricType: selectedExercise.metricType,
+        weight: Number(prWeight) || 0,
+        reps: Number(prReps) || 0,
+        durationSeconds: Number(prDurationSeconds) || 0,
       });
       await refreshProfile();
       await loadRows();
       setPrModalOpen(false);
+      setPrCategoryFilter(null);
+      setPrEquipmentFilter(null);
+      setSelectedExercise(null);
       setPrWeight("");
       setPrReps("1");
-      notifySuccess(
-        `Raw PR saved: ${saved.exerciseName} (${saved.maxWeight} kg × ${saved.maxReps})`
-      );
+      setPrDurationSeconds("");
+      const formatted = formatPrDisplay(saved);
+      notifySuccess(`PR saved: ${saved.exerciseName} (${formatted.primary})`);
     } catch (error) {
       notifyError(error instanceof Error ? error.message : "Could not save PR");
     } finally {
@@ -148,11 +231,11 @@ function LeaderboardPageContent() {
 
           <button
             type="button"
-            onClick={() => setPrModalOpen(true)}
+            onClick={openPrModal}
             className="dark-button-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-bold"
           >
             <PlusCircle className="h-4 w-4" />
-            Log Raw PR (Barbell / Dumbbell)
+            Log Raw PR
           </button>
         </div>
 
@@ -160,23 +243,23 @@ function LeaderboardPageContent() {
           <section className="panel-surface space-y-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-rose-500">
-                Barbell & Dumbbell Only
+                Barbell, Dumbbell, Plates & Free Body
               </p>
               <h2 className="heading-primary mt-1 text-2xl font-bold">
                 Highest Raw PR Rankings
               </h2>
               <p className="text-muted text-xs">
-                Filter by muscle category, equipment, or lift. Machine weights are excluded.
+                Select muscle category, then equipment type, then lift. Machine weights are excluded.
               </p>
             </div>
 
-            {/* Muscle Category Filter */}
+            {/* 1. Muscle Category Filter */}
             <div className="flex flex-wrap gap-2">
               {(["all", ...MUSCLE_GROUPS.map((m) => m.key)] as const).map((cat) => (
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setMuscleFilter(cat)}
+                  onClick={() => handleSelectMuscleFilter(cat)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                     muscleFilter === cat
                       ? "bg-rose-600 text-white"
@@ -188,47 +271,57 @@ function LeaderboardPageContent() {
               ))}
             </div>
 
-            {/* Equipment Filter */}
-            <div className="inline-flex rounded-xl border border-slate-200 p-1 dark:border-gray-800">
-              {(
-                [
-                  { key: "all", label: "All Raw" },
-                  { key: "barbell", label: "Barbell" },
-                  { key: "dumbbell", label: "Dumbbell" },
-                ] as const
-              ).map((eq) => (
-                <button
-                  key={eq.key}
-                  type="button"
-                  onClick={() => setEquipmentFilter(eq.key)}
-                  className={`rounded-lg px-4 py-1.5 text-xs font-semibold ${
-                    equipmentFilter === eq.key
-                      ? "bg-emerald-500/20 text-emerald-500"
-                      : "text-slate-600 dark:text-gray-400"
-                  }`}
-                >
-                  {eq.label}
-                </button>
-              ))}
-            </div>
+            {/* 2. Equipment Type Filter (shown after Muscle Category chosen) */}
+            {muscleFilter !== null ? (
+              <div className="inline-flex flex-wrap rounded-xl border border-slate-200 p-1 dark:border-gray-800">
+                {(
+                  [
+                    { key: "all" as const, label: "All Types" },
+                    ...availableEquipmentTypes.map((eq) => ({
+                      key: eq,
+                      label: getEquipmentLabel(eq),
+                    })),
+                  ]
+                ).map((eq) => (
+                  <button
+                    key={eq.key}
+                    type="button"
+                    onClick={() => handleSelectEquipmentFilter(eq.key)}
+                    className={`rounded-lg px-4 py-1.5 text-xs font-semibold ${
+                      equipmentFilter === eq.key
+                        ? "bg-emerald-500/20 text-emerald-500"
+                        : "text-slate-600 dark:text-gray-400"
+                    }`}
+                  >
+                    {eq.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-muted text-xs italic">
+                Choose a muscle category above to select equipment type and specific lifts.
+              </p>
+            )}
 
-            {/* Specific Lift Filter */}
-            <div className="flex flex-wrap gap-2">
-              {availableLiftChips.map((lift) => (
-                <button
-                  key={lift}
-                  type="button"
-                  onClick={() => setLiftFilter(lift)}
-                  className={`rounded-lg px-3 py-1 text-xs font-semibold ${
-                    liftFilter === lift
-                      ? "border border-rose-500/50 bg-rose-500/15 text-rose-500"
-                      : "bg-slate-100 text-slate-600 dark:bg-gray-900 dark:text-gray-400"
-                  }`}
-                >
-                  {lift === "all" ? "All Lifts" : lift}
-                </button>
-              ))}
-            </div>
+            {/* 3. Specific Lift Filter (shown after Equipment Type chosen) */}
+            {muscleFilter !== null && equipmentFilter !== null ? (
+              <div className="flex flex-wrap gap-2">
+                {availableLiftChips.map((lift) => (
+                  <button
+                    key={lift}
+                    type="button"
+                    onClick={() => setLiftFilter(lift)}
+                    className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                      liftFilter === lift
+                        ? "border border-rose-500/50 bg-rose-500/15 text-rose-500"
+                        : "bg-slate-100 text-slate-600 dark:bg-gray-900 dark:text-gray-400"
+                    }`}
+                  >
+                    {lift === "all" ? "All Lifts" : lift}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             {fetching ? (
               <div className="panel-muted px-4 py-3 text-sm">Loading PR rankings...</div>
@@ -251,6 +344,12 @@ function LeaderboardPageContent() {
                         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-bold dark:bg-gray-800">
                           #{idx + 1}
                         </span>
+                        <UserAvatar
+                          name={row.name}
+                          photoUrl={row.photoUrl}
+                          sizeClass="h-9 w-9"
+                          textClass="text-xs"
+                        />
                         <div>
                           <p className="font-bold">
                             {row.name} {isMe ? "(You)" : ""}
@@ -264,10 +363,10 @@ function LeaderboardPageContent() {
                       </div>
                       <div className="text-right">
                         <p className="text-sm font-bold text-rose-500">
-                          {row.bestPr.maxWeight} kg × {row.bestPr.maxReps}
+                          {formatPrDisplay(row.bestPr).primary}
                         </p>
                         <p className="text-muted text-[11px]">
-                          1RM ~{row.bestPr.estimated1RM}kg
+                          {formatPrDisplay(row.bestPr).secondary}
                         </p>
                       </div>
                     </div>
@@ -327,6 +426,12 @@ function LeaderboardPageContent() {
                         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-bold dark:bg-gray-800">
                           #{idx + 1}
                         </span>
+                        <UserAvatar
+                          name={entry.name}
+                          photoUrl={entry.photoUrl}
+                          sizeClass="h-9 w-9"
+                          textClass="text-xs"
+                        />
                         <div>
                           <p className="font-bold">
                             {entry.name} {isMe ? "(You)" : ""}
@@ -355,92 +460,160 @@ function LeaderboardPageContent() {
             className="fixed inset-0 bg-black/60"
             onClick={() => !savingPr && setPrModalOpen(false)}
           />
-          <div className="relative z-10 w-full max-w-md space-y-4 rounded-2xl border border-gray-800 bg-gray-900 p-6">
+          <div className="relative z-10 max-h-[88vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-gray-800 bg-gray-900 p-6">
             <div>
-              <h3 className="text-lg font-bold text-white">
-                Log Raw PR (Barbell / Dumbbell Only)
-              </h3>
+              <h3 className="text-lg font-bold text-white">Log Raw PR</h3>
               <p className="mt-1 text-xs text-gray-400">
-                Machine and cable weights are excluded from PRs.
+                Choose a muscle category and equipment type to view its sub-category exercises. Machine weights are excluded.
               </p>
             </div>
 
-            <div className="flex gap-2">
-              {(["barbell", "dumbbell"] as RawPrEquipment[]).map((eq) => (
-                <button
-                  key={eq}
-                  type="button"
-                  onClick={() => setPrEquipment(eq)}
-                  className={`flex-1 rounded-xl py-2 text-xs font-bold ${
-                    prEquipment === eq
-                      ? "bg-rose-600 text-white"
-                      : "bg-gray-800 text-gray-300"
-                  }`}
-                >
-                  {eq === "barbell" ? "Barbell" : "Dumbbell"}
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-gray-400">1. Muscle Category</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(["all", ...MUSCLE_GROUPS.map((m) => m.key)] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleSelectModalCategory(cat)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      prCategoryFilter === cat
+                        ? "bg-rose-600 text-white"
+                        : "bg-gray-800 text-gray-300"
+                    }`}
+                  >
+                    {cat === "all" ? "All Muscles" : getMuscleGroupLabel(cat)}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {MUSCLE_GROUPS.map((m) => (
-                <button
-                  key={m.key}
-                  type="button"
-                  onClick={() => setPrMuscle(m.key)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    prMuscle === m.key
-                      ? "bg-emerald-600 text-white"
-                      : "bg-gray-800 text-gray-300"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+            {prCategoryFilter !== null ? (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-gray-400">2. Equipment Type</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { key: "all" as const, label: "All Types" },
+                      ...modalEquipmentTypes.map((eq) => ({
+                        key: eq,
+                        label: getEquipmentLabel(eq),
+                      })),
+                    ]
+                  ).map((eq) => (
+                    <button
+                      key={eq.key}
+                      type="button"
+                      onClick={() => handleSelectModalEquipment(eq.key)}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-bold ${
+                        prEquipmentFilter === eq.key
+                          ? "bg-emerald-600 text-white"
+                          : "bg-gray-800 text-gray-300"
+                      }`}
+                    >
+                      {eq.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs italic text-gray-400">
+                Step 1: Choose a muscle category to select equipment type.
+              </p>
+            )}
 
-            <div className="flex flex-wrap gap-1.5">
-              {RAW_PR_PRESET_LIFTS.map((lift) => (
-                <button
-                  key={lift}
-                  type="button"
-                  onClick={() => setPrExerciseName(lift)}
-                  className={`rounded-lg px-2.5 py-1 text-xs ${
-                    prExerciseName === lift
-                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                      : "bg-gray-800 text-gray-400"
-                  }`}
-                >
-                  {lift}
-                </button>
-              ))}
-            </div>
+            {prCategoryFilter !== null && prEquipmentFilter !== null ? (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-gray-400">
+                  3. Exercise Sub-Category ({modalExercises.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {modalExercises.map((ex) => (
+                    <button
+                      key={ex.name}
+                      type="button"
+                      onClick={() => applyModalExercise(ex)}
+                      className={`rounded-lg px-2.5 py-1 text-xs ${
+                        selectedExercise?.name === ex.name
+                          ? "border border-rose-500/40 bg-rose-500/20 font-semibold text-rose-300"
+                          : "bg-gray-800 text-gray-400"
+                      }`}
+                    >
+                      {ex.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : prCategoryFilter !== null ? (
+              <p className="text-xs italic text-gray-400">
+                Step 2: Choose an equipment type to select an exercise.
+              </p>
+            ) : null}
 
-            <input
-              type="text"
-              value={prExerciseName}
-              onChange={(e) => setPrExerciseName(e.target.value)}
-              placeholder="Lift name (e.g. Bench Press)"
-              className="dark-input w-full"
-            />
-
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                type="number"
-                step="0.5"
-                value={prWeight}
-                onChange={(e) => setPrWeight(e.target.value)}
-                placeholder="Weight (kg)"
-                className="dark-input w-full"
-              />
-              <input
-                type="number"
-                value={prReps}
-                onChange={(e) => setPrReps(e.target.value)}
-                placeholder="Reps"
-                className="dark-input w-full"
-              />
-            </div>
+            {selectedExercise ? (
+              selectedExercise.metricType === "duration" ||
+              selectedExercise.metricType === "weighted_duration" ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {selectedExercise.metricType === "weighted_duration" ? (
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={prWeight}
+                      onChange={(e) => setPrWeight(e.target.value)}
+                      placeholder="Added Weight (kg)"
+                      className="dark-input w-full"
+                    />
+                  ) : null}
+                  <input
+                    type="number"
+                    value={prDurationSeconds}
+                    onChange={(e) => setPrDurationSeconds(e.target.value)}
+                    placeholder="Plank Time (seconds, e.g. 120)"
+                    className="dark-input w-full"
+                  />
+                </div>
+              ) : selectedExercise.metricType === "reps_only" ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="number"
+                    value={prReps}
+                    onChange={(e) => setPrReps(e.target.value)}
+                    placeholder="Total Reps (e.g. 40)"
+                    className="dark-input w-full"
+                  />
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={prWeight}
+                    onChange={(e) => setPrWeight(e.target.value)}
+                    placeholder="Extra kg (optional)"
+                    className="dark-input w-full"
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={prWeight}
+                    onChange={(e) => setPrWeight(e.target.value)}
+                    placeholder="Weight (kg)"
+                    className="dark-input w-full"
+                  />
+                  <input
+                    type="number"
+                    value={prReps}
+                    onChange={(e) => setPrReps(e.target.value)}
+                    placeholder="Reps"
+                    className="dark-input w-full"
+                  />
+                </div>
+              )
+            ) : prCategoryFilter !== null && prEquipmentFilter !== null ? (
+              <p className="text-xs italic text-gray-400">
+                Step 3: Pick an exercise above to enter your PR.
+              </p>
+            ) : null}
 
             <div className="flex gap-2">
               <button
@@ -453,9 +626,9 @@ function LeaderboardPageContent() {
               </button>
               <button
                 type="button"
-                disabled={savingPr}
+                disabled={savingPr || !selectedExercise}
                 onClick={() => void handleSaveRawPr()}
-                className="dark-button-primary flex-1 py-2.5 text-xs font-semibold"
+                className="dark-button-primary flex-1 py-2.5 text-xs font-semibold disabled:opacity-50"
               >
                 {savingPr ? "Saving..." : "Save Raw PR"}
               </button>

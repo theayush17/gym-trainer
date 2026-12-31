@@ -32,8 +32,10 @@ export async function POST(req: Request) {
         (item) =>
           item.period === "monthly" &&
           item.interval === 1 &&
-          Number(item.item?.amount) === amountPaise &&
-          item.item?.name === `Gym Trainer ${plan.name}`
+          item.item?.amount &&
+          Number(item.item.amount) === amountPaise &&
+          (item.item?.name === `Eco Gym ${plan.name}` ||
+            item.item?.name === `Gym Trainer ${plan.name}`)
       );
 
       if (matched?.id) {
@@ -43,7 +45,7 @@ export async function POST(req: Request) {
           period: "monthly",
           interval: 1,
           item: {
-            name: `Gym Trainer ${plan.name}`,
+            name: `Eco Gym ${plan.name}`,
             amount: amountPaise,
             currency: "INR",
             description: plan.description,

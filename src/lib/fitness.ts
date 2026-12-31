@@ -10,6 +10,7 @@ import type {
   MuscleGroup,
   NotificationPrefs,
   PersonalRecord,
+  PrMetricType,
   RawPrEquipment,
   UserProfile,
   WeeklyCheckIn,
@@ -22,20 +23,92 @@ export const MUSCLE_GROUPS: { key: MuscleGroup; label: string }[] = [
   { key: "chest", label: "Chest" },
   { key: "back", label: "Back" },
   { key: "legs", label: "Legs" },
+  { key: "arms", label: "Biceps & Triceps" },
   { key: "shoulders", label: "Shoulders" },
-  { key: "arms", label: "Arms" },
+  { key: "free_body", label: "Free Body" },
 ];
 
-export const RAW_PR_PRESET_LIFTS = [
-  "Bench Press",
-  "Incline Dumbbell Press",
-  "Squat",
-  "Deadlift",
-  "Overhead Press",
-  "Barbell Row",
-  "Dumbbell Row",
-  "Dumbbell Curl",
-] as const;
+export type RawPrExerciseOption = {
+  name: string;
+  muscleGroup: MuscleGroup;
+  equipment: RawPrEquipment;
+  metricType: PrMetricType;
+};
+
+export const RAW_PR_EXERCISES: RawPrExerciseOption[] = [
+  // 1. Chest
+  { name: "Flat Barbell Bench Press", muscleGroup: "chest", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Incline Barbell Bench Press", muscleGroup: "chest", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Declined Barbell Bench Press", muscleGroup: "chest", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Flat Dumbbell Bench Press", muscleGroup: "chest", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Incline Dumbbell Bench Press", muscleGroup: "chest", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Declined Dumbbell Bench Press", muscleGroup: "chest", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Weighted Dips", muscleGroup: "chest", equipment: "bodyweight", metricType: "weight_reps" },
+
+  // 2. Back
+  { name: "Dumbbell Row", muscleGroup: "back", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Barbell Row", muscleGroup: "back", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Deadlift", muscleGroup: "back", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Back Extension", muscleGroup: "back", equipment: "bodyweight", metricType: "reps_only" },
+
+  // 3. Legs
+  { name: "Squats", muscleGroup: "legs", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Goblet Squat", muscleGroup: "legs", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Dumbbell Lunges", muscleGroup: "legs", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Barbell Lunges", muscleGroup: "legs", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Hip Thrust", muscleGroup: "legs", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Leg Curl", muscleGroup: "legs", equipment: "plates", metricType: "weight_reps" },
+
+  // 4. Biceps & Triceps
+  { name: "Dumbbell Curl", muscleGroup: "arms", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Barbell Curl", muscleGroup: "arms", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Barbell Skull Crusher", muscleGroup: "arms", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Dumbbell Skull Crusher", muscleGroup: "arms", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Dumbbell Overhead Tricep Extension", muscleGroup: "arms", equipment: "dumbbell", metricType: "weight_reps" },
+
+  // 5. Shoulders
+  { name: "Dumbbell Shrugs", muscleGroup: "shoulders", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Barbell Shrugs", muscleGroup: "shoulders", equipment: "barbell", metricType: "weight_reps" },
+  { name: "Overhead Dumbbell Press", muscleGroup: "shoulders", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Dumbbell Lateral Raise", muscleGroup: "shoulders", equipment: "dumbbell", metricType: "weight_reps" },
+  { name: "Dumbbell Front Raise", muscleGroup: "shoulders", equipment: "dumbbell", metricType: "weight_reps" },
+
+  // 6. Free Body
+  { name: "Push-ups", muscleGroup: "free_body", equipment: "bodyweight", metricType: "reps_only" },
+  { name: "Weighted Push-ups", muscleGroup: "free_body", equipment: "bodyweight", metricType: "weight_reps" },
+  { name: "Pull-ups", muscleGroup: "free_body", equipment: "bodyweight", metricType: "reps_only" },
+  { name: "Plank", muscleGroup: "free_body", equipment: "bodyweight", metricType: "duration" },
+  { name: "Weighted Plank", muscleGroup: "free_body", equipment: "bodyweight", metricType: "weighted_duration" },
+];
+
+export function getAvailableEquipmentTypes(
+  muscleFilter: "all" | MuscleGroup
+): RawPrEquipment[] {
+  const order: RawPrEquipment[] = ["barbell", "dumbbell", "plates", "bodyweight"];
+  const present = new Set<RawPrEquipment>();
+  for (const ex of RAW_PR_EXERCISES) {
+    if (muscleFilter === "all" || ex.muscleGroup === muscleFilter) {
+      present.add(ex.equipment);
+    }
+  }
+  return order.filter((eq) => present.has(eq));
+}
+
+export function getFilteredRawExercises(
+  muscleFilter: "all" | MuscleGroup,
+  equipmentFilter: "all" | RawPrEquipment
+): RawPrExerciseOption[] {
+  return RAW_PR_EXERCISES.filter((ex) => {
+    if (muscleFilter !== "all" && ex.muscleGroup !== muscleFilter) return false;
+    if (equipmentFilter !== "all" && ex.equipment !== equipmentFilter) return false;
+    return true;
+  });
+}
+
+export function findCatalogExercise(name: string): RawPrExerciseOption | undefined {
+  const target = normalizeExerciseKey(name);
+  return RAW_PR_EXERCISES.find((ex) => normalizeExerciseKey(ex.name) === target);
+}
 
 const MACHINE_KEYWORDS = [
   "machine",
@@ -44,7 +117,6 @@ const MACHINE_KEYWORDS = [
   "pull-down",
   "leg press",
   "leg extension",
-  "leg curl",
   "pec deck",
   "smith",
   "hack squat",
@@ -70,6 +142,9 @@ const BODYWEIGHT_KEYWORDS = [
   "pull-up",
   "pullup",
   "chin-up",
+  "weighted dips",
+  "dips",
+  "back extension",
   "glute bridge",
   "dead bug",
   "bird-dog",
@@ -92,30 +167,41 @@ export function classifyExercise(
   equipment: EquipmentType;
   muscleGroup: MuscleGroup;
   prEligible: boolean;
+  metricType: PrMetricType;
 } {
+  const catalogMatch = findCatalogExercise(name);
+  if (catalogMatch && !explicitEquipment && !explicitMuscle) {
+    return {
+      equipment: catalogMatch.equipment,
+      muscleGroup: catalogMatch.muscleGroup,
+      prEligible: true,
+      metricType: catalogMatch.metricType,
+    };
+  }
+
   const lower = name.toLowerCase();
 
-  let equipment: EquipmentType = explicitEquipment || "barbell";
-  if (!explicitEquipment) {
-    if (MACHINE_KEYWORDS.some((kw) => lower.includes(kw))) {
+  let equipment: EquipmentType = explicitEquipment || catalogMatch?.equipment || "barbell";
+  if (!explicitEquipment && !catalogMatch) {
+    if (isMachineExerciseName(name)) {
       equipment = "machine";
+    } else if (lower.includes("plate") || lower.includes("leg curl")) {
+      equipment = "plates";
     } else if (
       lower.includes("dumbbell") ||
+      lower.includes("dumbell") ||
       /\bdb\b/.test(lower) ||
       lower.includes("goblet") ||
       lower.includes("arnold") ||
       lower.includes("hammer curl") ||
       lower.includes("lateral raise") ||
+      lower.includes("front raise") ||
       lower.includes("bulgarian") ||
       lower.includes("farmer") ||
       lower.includes("suitcase")
     ) {
       equipment = "dumbbell";
-    } else if (
-      BODYWEIGHT_KEYWORDS.some((kw) => lower.includes(kw)) &&
-      !lower.includes("barbell") &&
-      !lower.includes("weighted")
-    ) {
+    } else if (BODYWEIGHT_KEYWORDS.some((kw) => lower.includes(kw))) {
       equipment = "bodyweight";
     } else if (
       lower.includes("barbell") ||
@@ -128,21 +214,31 @@ export function classifyExercise(
       lower.includes("hip thrust") ||
       lower.includes("overhead press") ||
       lower.includes("military press") ||
+      lower.includes("skull") ||
       lower.includes("row")
     ) {
       equipment = "barbell";
     } else {
       equipment = "dumbbell";
     }
-  } else if (MACHINE_KEYWORDS.some((kw) => lower.includes(kw))) {
+  } else if (isMachineExerciseName(name)) {
     equipment = "machine";
   }
 
-  let muscleGroup: MuscleGroup = explicitMuscle || "chest";
-  if (!explicitMuscle) {
+  let muscleGroup: MuscleGroup = explicitMuscle || catalogMatch?.muscleGroup || "chest";
+  if (!explicitMuscle && !catalogMatch) {
     if (
+      lower.includes("push-up") ||
+      lower.includes("pushup") ||
+      lower.includes("pull-up") ||
+      lower.includes("pullup") ||
+      lower.includes("plank")
+    ) {
+      muscleGroup = "free_body";
+    } else if (
       lower.includes("squat") ||
       lower.includes("lunge") ||
+      lower.includes("launge") ||
       lower.includes("rdl") ||
       lower.includes("romanian") ||
       lower.includes("leg") ||
@@ -155,8 +251,7 @@ export function classifyExercise(
     } else if (
       lower.includes("deadlift") ||
       lower.includes("row") ||
-      lower.includes("pull-up") ||
-      lower.includes("pullup") ||
+      lower.includes("back extension") ||
       lower.includes("pulldown") ||
       lower.includes("lat") ||
       lower.includes("chin")
@@ -164,9 +259,11 @@ export function classifyExercise(
       muscleGroup = "back";
     } else if (
       lower.includes("shoulder") ||
-      lower.includes("overhead") ||
+      lower.includes("overhead dumbbell") ||
+      lower.includes("shrug") ||
       lower.includes("arnold") ||
       lower.includes("lateral") ||
+      lower.includes("front raise") ||
       lower.includes("military") ||
       lower.includes("rear delt")
     ) {
@@ -176,7 +273,7 @@ export function classifyExercise(
       lower.includes("tricep") ||
       lower.includes("bicep") ||
       lower.includes("hammer") ||
-      lower.includes("skullcrusher")
+      lower.includes("skull")
     ) {
       muscleGroup = "arms";
     } else {
@@ -184,20 +281,44 @@ export function classifyExercise(
     }
   }
 
-  const prEligible = equipment === "barbell" || equipment === "dumbbell";
-  return { equipment, muscleGroup, prEligible };
+  const metricType: PrMetricType =
+    catalogMatch?.metricType ||
+    (lower.includes("plank")
+      ? lower.includes("weighted")
+        ? "weighted_duration"
+        : "duration"
+      : (lower.includes("push-up") ||
+          lower.includes("pushup") ||
+          lower.includes("pull-up") ||
+          lower.includes("pullup") ||
+          lower.includes("back extension")) &&
+        !lower.includes("weighted")
+      ? "reps_only"
+      : "weight_reps");
+
+  const prEligible =
+    equipment === "barbell" ||
+    equipment === "dumbbell" ||
+    equipment === "plates" ||
+    equipment === "bodyweight";
+
+  return { equipment, muscleGroup, prEligible, metricType };
 }
 
 export function isMachineExerciseName(name: string): boolean {
   const lower = name.toLowerCase();
+  if (lower.includes("leg curl") && !lower.includes("machine") && !lower.includes("cable")) {
+    return false;
+  }
   return MACHINE_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
 export function getEquipmentLabel(eq?: EquipmentType): string {
   if (eq === "barbell") return "Barbell";
   if (eq === "dumbbell") return "Dumbbell";
+  if (eq === "plates") return "Plates";
   if (eq === "machine") return "Machine (No PR)";
-  return "Bodyweight";
+  return "Free Body";
 }
 
 export function getMuscleGroupLabel(mg?: MuscleGroup): string {
@@ -205,8 +326,37 @@ export function getMuscleGroupLabel(mg?: MuscleGroup): string {
   if (mg === "back") return "Back";
   if (mg === "legs") return "Legs";
   if (mg === "shoulders") return "Shoulders";
-  if (mg === "arms") return "Arms";
+  if (mg === "arms") return "Biceps & Triceps";
+  if (mg === "free_body") return "Free Body";
   return "Other";
+}
+
+export function formatDurationSeconds(totalSeconds?: number): string {
+  const s = Math.max(0, Math.round(totalSeconds || 0));
+  if (s < 60) return `${s}s`;
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem === 0 ? `${mins}m` : `${mins}m ${String(rem).padStart(2, "0")}s`;
+}
+
+export function formatPrDisplay(pr: PersonalRecord): { primary: string; secondary: string } {
+  const metric = pr.metricType || classifyExercise(pr.exerciseName).metricType;
+  if (metric === "duration" || metric === "weighted_duration" || (pr.maxDurationSeconds || 0) > 0) {
+    const timeLabel = formatDurationSeconds(pr.maxDurationSeconds);
+    return pr.maxWeight > 0
+      ? { primary: `${pr.maxWeight} kg • ${timeLabel}`, secondary: "Weighted Plank" }
+      : { primary: timeLabel, secondary: "Total Plank Time" };
+  }
+  if (metric === "reps_only" || pr.maxWeight <= 0) {
+    return {
+      primary: pr.maxWeight > 0 ? `${pr.maxWeight} kg × ${pr.maxReps}` : `${pr.maxReps} reps`,
+      secondary: pr.maxWeight > 0 ? "Weighted Free Body" : "Max Reps",
+    };
+  }
+  return {
+    primary: `${pr.maxWeight} kg × ${pr.maxReps}`,
+    secondary: `1RM ~${pr.estimated1RM}kg`,
+  };
 }
 
 export const DEFAULT_WATER_TIMES = ["08:00", "11:00", "14:00", "17:00", "20:00"];
@@ -542,6 +692,7 @@ export function evaluateWorkoutAndPrs({
 export type RankedPrLeaderboardRow = {
   uid: string;
   name: string;
+  photoUrl?: string;
   planLevel: number;
   streak: number;
   bestPr: PersonalRecord;
@@ -574,11 +725,15 @@ export function rankLeaderboardByPr(
       if (filters.liftFilter !== "all") {
         const prKey = normalizeExerciseKey(pr.exerciseName);
         const targetKey = normalizeExerciseKey(filters.liftFilter);
-        if (!prKey.includes(targetKey)) {
+        if (prKey !== targetKey && !prKey.includes(targetKey)) {
           return false;
         }
       }
-      return pr.maxWeight > 0;
+      return (
+        pr.maxWeight > 0 ||
+        pr.maxReps > 0 ||
+        (pr.maxDurationSeconds || 0) > 0
+      );
     });
 
     if (matching.length === 0) continue;
@@ -586,6 +741,7 @@ export function rankLeaderboardByPr(
     matching.sort(
       (a, b) =>
         b.maxWeight - a.maxWeight ||
+        (b.maxDurationSeconds || 0) - (a.maxDurationSeconds || 0) ||
         b.estimated1RM - a.estimated1RM ||
         b.maxReps - a.maxReps
     );
@@ -593,6 +749,7 @@ export function rankLeaderboardByPr(
     rows.push({
       uid: entry.uid,
       name: entry.name,
+      photoUrl: entry.photoUrl,
       planLevel: entry.planLevel,
       streak: entry.streak,
       bestPr: {
@@ -603,6 +760,9 @@ export function rankLeaderboardByPr(
         muscleGroup:
           matching[0].muscleGroup ||
           classifyExercise(matching[0].exerciseName).muscleGroup,
+        metricType:
+          matching[0].metricType ||
+          classifyExercise(matching[0].exerciseName).metricType,
       },
     });
   }
@@ -610,6 +770,7 @@ export function rankLeaderboardByPr(
   return rows.sort(
     (a, b) =>
       b.bestPr.maxWeight - a.bestPr.maxWeight ||
+      (b.bestPr.maxDurationSeconds || 0) - (a.bestPr.maxDurationSeconds || 0) ||
       b.bestPr.estimated1RM - a.bestPr.estimated1RM ||
       b.bestPr.maxReps - a.bestPr.maxReps
   );
@@ -649,6 +810,7 @@ async function syncLeaderboardBestEffort(
       {
         uid,
         name: profile.name || profile.email?.split("@")[0] || "Member",
+        photoUrl: profile.photoUrl || "",
         streak: nextStreak,
         monthlyWorkouts,
         monthlyPoints,
@@ -660,6 +822,32 @@ async function syncLeaderboardBestEffort(
     );
   } catch {
     // Non-fatal if leaderboard rules are not deployed yet
+  }
+}
+
+export async function updateUserProfilePhoto(
+  uid: string,
+  currentProfile: UserProfile | null,
+  photoUrl: string
+) {
+  const nowIso = new Date().toISOString();
+  await setDoc(
+    doc(db, "users", uid),
+    {
+      uid,
+      photoUrl,
+      updatedAt: nowIso,
+    },
+    { merge: true }
+  );
+
+  if (currentProfile) {
+    await syncLeaderboardBestEffort(
+      uid,
+      { ...currentProfile, photoUrl },
+      currentProfile.streak || 0,
+      currentProfile.dailyLogs || {}
+    );
   }
 }
 
@@ -840,8 +1028,10 @@ export async function saveRawPersonalRecord(
     exerciseName: string;
     equipment: RawPrEquipment;
     muscleGroup: MuscleGroup;
+    metricType?: PrMetricType;
     weight: number;
     reps: number;
+    durationSeconds?: number;
   }
 ): Promise<PersonalRecord> {
   const trimmedName = input.exerciseName.trim();
@@ -850,19 +1040,41 @@ export async function saveRawPersonalRecord(
   }
   if (isMachineExerciseName(trimmedName)) {
     throw new Error(
-      "Machine weights are excluded from PRs. Enter a raw Barbell or Dumbbell lift only."
+      "Machine weights are excluded from PRs. Enter a raw Barbell, Dumbbell, or Free Body exercise only."
     );
   }
-  if (!Number.isFinite(input.weight) || input.weight <= 0) {
-    throw new Error("Enter a valid weight in kg.");
-  }
-  if (!Number.isFinite(input.reps) || input.reps <= 0) {
-    throw new Error("Enter valid reps.");
+
+  const metricType =
+    input.metricType ||
+    classifyExercise(trimmedName, input.equipment, input.muscleGroup).metricType;
+
+  const weight = Number(input.weight) || 0;
+  const reps = Number(input.reps) || 0;
+  const durationSeconds = Number(input.durationSeconds) || 0;
+
+  if (metricType === "duration" || metricType === "weighted_duration") {
+    if (durationSeconds <= 0) {
+      throw new Error("Enter total plank time in seconds (e.g. 90).");
+    }
+    if (metricType === "weighted_duration" && weight <= 0) {
+      throw new Error("Enter added weight in kg for Weighted Plank.");
+    }
+  } else if (metricType === "reps_only") {
+    if (reps <= 0) {
+      throw new Error("Enter total reps completed.");
+    }
+  } else {
+    if (weight <= 0 && input.equipment !== "bodyweight") {
+      throw new Error("Enter a valid weight in kg.");
+    }
+    if (reps <= 0) {
+      throw new Error("Enter valid reps.");
+    }
   }
 
   const key = normalizeExerciseKey(trimmedName);
   const nowIso = new Date().toISOString();
-  const e1rm = estimate1RM(input.weight, input.reps);
+  const e1rm = weight > 0 && reps > 0 ? estimate1RM(weight, reps) : 0;
   const existingPrs = { ...(currentProfile?.personalRecords || {}) };
   const prev = existingPrs[key];
 
@@ -870,9 +1082,18 @@ export async function saveRawPersonalRecord(
     exerciseName: trimmedName,
     equipment: input.equipment,
     muscleGroup: input.muscleGroup,
-    maxWeight: Math.max(input.weight, prev?.maxWeight || 0),
+    metricType,
+    maxWeight: Math.max(weight, prev?.maxWeight || 0),
     maxReps:
-      input.weight >= (prev?.maxWeight || 0) ? input.reps : prev?.maxReps || input.reps,
+      metricType === "duration" || metricType === "weighted_duration"
+        ? 0
+        : weight > (prev?.maxWeight || 0)
+        ? reps
+        : Math.max(reps, prev?.maxReps || 0),
+    maxDurationSeconds:
+      metricType === "duration" || metricType === "weighted_duration"
+        ? Math.max(durationSeconds, prev?.maxDurationSeconds || 0)
+        : prev?.maxDurationSeconds || 0,
     estimated1RM: Math.max(e1rm, prev?.estimated1RM || 0),
     achievedAt: nowIso,
   };
@@ -976,6 +1197,7 @@ export async function fetchLeaderboardEntries(
     {
       uid,
       name: currentProfile.name || "You",
+      photoUrl: currentProfile.photoUrl || "",
       streak,
       monthlyWorkouts,
       monthlyPoints: monthlyWorkouts * 20 + streak * 10,

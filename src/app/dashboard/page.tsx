@@ -45,6 +45,7 @@ import {
   updateNutritionPreferences,
 } from "@/lib/fitness";
 import { AppShell } from "@/components/app-shell";
+import { UserAvatar } from "@/components/user-avatar";
 import { notifyError, notifySuccess, notifyWarning } from "@/lib/toast";
 import { ContentModal } from "@/components/content-modal";
 
@@ -568,13 +569,22 @@ function DashboardPageContent() {
           />
           <aside className="relative z-10 flex h-full w-full max-w-md flex-col gap-5 overflow-y-auto border-l border-slate-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-950">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-gray-800">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-rose-500">
-                  Member Hub
-                </p>
-                <h2 className="heading-primary text-xl font-bold">
-                  {profile?.name || "Member"}
-                </h2>
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  name={profile?.name}
+                  email={profile?.email}
+                  photoUrl={profile?.photoUrl}
+                  sizeClass="h-11 w-11"
+                  textClass="text-base"
+                />
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-widest text-rose-500">
+                    Member Hub
+                  </p>
+                  <h2 className="heading-primary text-xl font-bold">
+                    {profile?.name || "Member"}
+                  </h2>
+                </div>
               </div>
               <button
                 type="button"

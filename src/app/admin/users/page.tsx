@@ -9,6 +9,7 @@ import { getSubscriptionState } from "@/lib/auth";
 import { getDaysSinceActive } from "@/lib/fitness";
 import { getPlanById, getPlanLabelFromLevel, getPlanLevelFromPlanId } from "@/lib/plans";
 import { AppShell } from "@/components/app-shell";
+import { UserAvatar } from "@/components/user-avatar";
 import { dismissToast, notifyError, notifyLoading, notifySuccess } from "@/lib/toast";
 
 export default function AdminUsersPage() {
@@ -181,9 +182,18 @@ function UserSection({
             return (
               <article key={user.uid || user.email} className="dark-card rounded-3xl p-5">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="heading-primary text-lg font-bold">{user.name || "Unnamed User"}</h3>
-                    <p className="text-muted text-sm">{user.email}</p>
+                  <div className="flex items-center gap-3">
+                    <UserAvatar
+                      name={user.name}
+                      email={user.email}
+                      photoUrl={user.photoUrl}
+                      sizeClass="h-10 w-10"
+                      textClass="text-sm"
+                    />
+                    <div>
+                      <h3 className="heading-primary text-lg font-bold">{user.name || "Unnamed User"}</h3>
+                      <p className="text-muted text-sm">{user.email}</p>
+                    </div>
                   </div>
                   <div className="flex flex-col items-end gap-1.5">
                     <span

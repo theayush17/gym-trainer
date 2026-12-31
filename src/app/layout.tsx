@@ -8,8 +8,8 @@ import { SecurityGuard } from "@/components/security-guard";
 import { ThemeProvider } from "@/components/theme-provider";
 
 export const metadata: Metadata = {
-  title: "Gym Trainer",
-  description: "Subscription-based gym trainer web application"
+  title: "Eco Gym",
+  description: "Eco Gym — guided workouts, nutrition, and membership platform"
 };
 
 export default function RootLayout({

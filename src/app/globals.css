@@ -16,11 +16,11 @@ body {
 }
 
 body {
-  @apply min-h-screen max-w-full overflow-x-hidden bg-[radial-gradient(circle_at_top,_rgba(251,113,133,0.14),_transparent_32%),linear-gradient(180deg,_#fff7ed_0%,_#ffffff_45%,_#f8fafc_100%)] text-slate-900 antialiased transition-colors duration-300 dark:bg-[radial-gradient(circle_at_top,_rgba(251,113,133,0.10),_transparent_26%),linear-gradient(180deg,_#020617_0%,_#0f172a_42%,_#111827_100%)] dark:text-slate-100;
+  @apply min-h-screen max-w-full overflow-x-hidden bg-[radial-gradient(circle_at_top_left,_rgba(133,58,150,0.12),_transparent_36%),radial-gradient(circle_at_top_right,_rgba(230,185,66,0.14),_transparent_32%),linear-gradient(180deg,_#faf7fc_0%,_#ffffff_46%,_#f8fafc_100%)] text-slate-900 antialiased transition-colors duration-300 dark:bg-[radial-gradient(circle_at_top_left,_rgba(133,58,150,0.16),_transparent_32%),radial-gradient(circle_at_top_right,_rgba(230,185,66,0.10),_transparent_28%),linear-gradient(180deg,_#09090D_0%,_#110F18_46%,_#0D0C12_100%)] dark:text-slate-100;
 }
 
 ::selection {
-  background: rgba(244, 63, 94, 0.22);
+  background: rgba(230, 185, 66, 0.25);
   color: inherit;
 }
 
@@ -85,7 +85,7 @@ select {
   }
 
   .dark-input {
-    @apply rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400 focus:border-rose-300 focus:ring-4 focus:ring-rose-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-500 dark:focus:border-gray-600 dark:focus:ring-gray-800;
+    @apply rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400 focus:border-amber-400 focus:ring-4 focus:ring-amber-100 dark:border-purple-950/60 dark:bg-[#131218] dark:text-white dark:placeholder:text-gray-500 dark:focus:border-amber-400/60 dark:focus:ring-amber-500/15;
   }
 
   .dark-button-primary {

@@ -55,6 +55,12 @@ function LoginPageContent() {
     <main className="auth-shell">
       <div className="auth-card mx-auto max-w-md">
         <div className="mb-8 space-y-2 text-center">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/35 bg-[#09090D] p-2.5 shadow-lg">
+            <img src="/eco-gym-logo.png" alt="Eco Gym" className="h-full w-full object-contain" />
+          </div>
+          <p className="bg-gradient-to-r from-purple-400 via-rose-300 to-amber-400 bg-clip-text text-xs font-extrabold uppercase tracking-[0.26em] text-transparent">
+            Eco Gym
+          </p>
           <h1 className="heading-primary text-3xl font-bold">Welcome back</h1>
           <p className="text-muted text-sm">Login to continue to your subscription plans.</p>
         </div>

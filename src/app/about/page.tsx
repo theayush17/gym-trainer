@@ -22,8 +22,8 @@ function AboutPageContent() {
   return (
     <AppShell title="About Us">
       <StaticCard
-        title="About Gym Trainer App"
-        text="Gym Trainer App helps members follow a guided training journey with day-wise workouts, diet plans, and expert tips. The platform is built to be simple for users and practical for trainers managing subscriptions and content."
+        title="About Eco Gym"
+        text="Eco Gym helps members follow a guided training journey with day-wise workouts, diet plans, and expert tips. The platform is built to be simple for users and practical for trainers managing subscriptions and content."
       />
     </AppShell>
   );
